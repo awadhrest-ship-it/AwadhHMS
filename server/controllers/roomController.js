@@ -3,6 +3,8 @@ const { Room, RoomCategory, Reservation } = require('../models');
 const { ROOM_STATUSES } = require('../config/permissions');
 const { audit } = require('../services/audit');
 const availability = require('../services/availability');
+const { withRoomLock } = availability;
+const removal = require('../services/roomRemoval');
 const { setRoomStatus, hold, release } = require('../services/roomStatus');
 const checklist = require('../services/checklist');
 const hk = require('../services/housekeeping');
@@ -35,7 +37,7 @@ const roomSchema = z.object({
 });
 exports.listRooms = wrap(async (req, res) => {
   const { floor, category, status, q } = req.query;
-  const f = { active: req.query.includeInactive === 'true' ? { $in: [true, false] } : true };
+  const f = { active: req.query.archived === 'true' ? false : req.query.includeInactive === 'true' ? { $in: [true, false] } : true };
   if (floor) f.floor = Number(floor);
   if (category) f.category = category;
   if (status) f.status = status;
@@ -63,6 +65,8 @@ exports.getRoom = wrap(async (req, res) => {
 exports.createRoom = wrap(async (req, res) => {
   const b = parse(roomSchema, req.body);
   const cat = await RoomCategory.findById(b.category); if (!cat) throw bad('Category not found');
+  const dup = await Room.findOne({ roomNumber: b.roomNumber }).select('active roomNumber');
+  if (dup) throw conflict(dup.active ? `Room ${dup.roomNumber} already exists.` : `Room ${dup.roomNumber} exists but is archived (it was removed earlier and its history was kept). Restore it from "Show archived rooms" instead of creating it again.`);
   const room = await Room.create({ capacity: cat.capacity, extraBedCharge: cat.extraBedCharge, amenities: cat.amenities, ...b });
   await audit(req, { action: 'create', module: 'Rooms', entity: 'Room', entityId: room._id, entityLabel: room.roomNumber, newValue: room });
   res.status(201).json({ success: true, data: room });
@@ -75,13 +79,31 @@ exports.updateRoom = wrap(async (req, res) => {
   await audit(req, { action: 'update', module: 'Rooms', entity: 'Room', entityId: room._id, entityLabel: room.roomNumber, oldValue: before, newValue: room });
   res.json({ success: true, data: room });
 });
+exports.removalCheck = wrap(async (req, res) => {
+  const r = await removal.inspect(req.params.id);
+  res.json({ success: true, data: { roomNumber: r.room.roomNumber, active: r.active, mode: r.mode, canRemove: r.canRemove, blockers: r.blockers, references: r.references } });
+});
+// DELETE /rooms/:id - refuses while the room is in use; otherwise deletes it for good when nothing refers to it, or archives it (history kept) when something does.
 exports.deleteRoom = wrap(async (req, res) => {
+  const out = await withRoomLock(req.params.id, async () => {          // same per-room lock the booking code uses, so a booking cannot slip in between the check and the removal
+    const r = await removal.inspect(req.params.id);
+    if (r.blockers.length) throw conflict(`Room ${r.room.roomNumber} cannot be removed: ${r.blockers.map((b) => b.message).join(' ')}`, { blockers: r.blockers });
+    const before = r.room.toObject();
+    if (r.mode === 'delete') await Room.deleteOne({ _id: r.room._id });
+    else if (r.active) { r.room.active = false; r.room.history.push({ action: 'Archived', byName: req.user.name, at: new Date() }); await r.room.save(); }
+    await audit(req, { action: 'delete', module: 'Rooms', entity: 'Room', entityId: r.room._id, entityLabel: r.room.roomNumber, oldValue: before, newValue: r.mode === 'delete' ? { deleted: true } : { active: false, references: r.references } });
+    return { roomNumber: r.room.roomNumber, mode: r.mode, references: r.references };
+  });
+  res.json({ success: true, data: out, message: out.mode === 'delete' ? `Room ${out.roomNumber} was deleted permanently.` : `Room ${out.roomNumber} was archived: it is hidden everywhere, its history is kept and it can be restored.` });
+});
+exports.restoreRoom = wrap(async (req, res) => {
   const room = await Room.findById(req.params.id); if (!room) throw notFound('Room not found');
-  const used = await Reservation.exists({ room: room._id, status: { $in: ['Pending', 'Confirmed', 'Checked In'] } });
-  if (used) throw conflict('Room has active reservations. Move or cancel them first.');
-  const before = room.toObject(); room.active = false; await room.save(); // soft delete keeps history
-  await audit(req, { action: 'delete', module: 'Rooms', entity: 'Room', entityId: room._id, entityLabel: room.roomNumber, oldValue: before, newValue: { active: false } });
-  res.json({ success: true });
+  if (room.active) throw conflict(`Room ${room.roomNumber} is not archived`);
+  const before = room.toObject(); room.active = true;
+  if (['Occupied', 'Reserved'].includes(room.status)) room.status = 'Vacant & Dirty';          // no booking can exist for an archived room: it must be cleaned and inspected before it is sold again
+  room.history.push({ action: 'Restored', byName: req.user.name, at: new Date() }); await room.save();
+  await audit(req, { action: 'update', module: 'Rooms', entity: 'Room', entityId: room._id, entityLabel: room.roomNumber, oldValue: { active: false }, newValue: { active: true, status: room.status } });
+  res.json({ success: true, data: room, message: `Room ${room.roomNumber} was restored.` });
 });
 
 // PATCH /rooms/:id/status  { status, reason }  -- also handles block / unblock / out-of-order / restore
