@@ -54,6 +54,23 @@ async function availableRooms({ checkIn, checkOut, categoryId, excludeReservatio
   return rooms.filter((r) => !busySet.has(String(r._id)));
 }
 
+/**
+ * Free rooms per category for bookings made without a room number: rooms free for the whole stay,
+ * minus the busiest night's count of bookings in that category that have no room yet.
+ */
+async function categoryAvailability({ checkIn, checkOut, categoryId }) {
+  const { RoomCategory } = require('../models');
+  const cats = await RoomCategory.find(categoryId ? { _id: categoryId } : {}).sort({ basePrice: 1 }).lean();
+  const rooms = await availableRooms({ checkIn, checkOut, categoryId });
+  const waiting = await Reservation.find({ status: { $in: ACTIVE }, room: null, checkIn: { $lt: toDate(checkOut) }, checkOut: { $gt: toDate(checkIn) } }).select('roomCategory checkIn checkOut').lean();
+  return cats.filter((c) => c.active !== false).map((c) => {
+    let peak = 0;
+    for (let d = toDate(checkIn); d < toDate(checkOut); d = addDays(d, 1)) peak = Math.max(peak, waiting.filter((r) => String(r.roomCategory) === String(c._id) && r.checkIn <= d && r.checkOut > d).length);
+    const free = rooms.filter((r) => String(r.category?._id) === String(c._id)).length - peak;
+    return { _id: c._id, name: c.name, basePrice: c.basePrice, extraBedCharge: c.extraBedCharge, capacity: c.capacity, free: Math.max(0, free) };
+  });
+}
+
 /** Calendar grid: for each room and day -> state. */
 async function calendar({ from, days = 7 }) {
   const start = toDate(from), end = addDays(start, days);
@@ -76,4 +93,4 @@ async function calendar({ from, days = 7 }) {
   return { from: start, days, dates: dayList, rooms: grid, summary };
 }
 
-module.exports = { ACTIVE, withRoomLock, findConflicts, assertRoomBookable, availableRooms, calendar, DAY };
+module.exports = { ACTIVE, withRoomLock, findConflicts, assertRoomBookable, availableRooms, categoryAvailability, calendar, DAY };

@@ -33,6 +33,7 @@ const PERMISSIONS = [
   ['housekeeping.assign', 'Create, assign & reassign cleaning tasks', 'Housekeeping'], ['housekeeping.inspect', 'Inspect cleaned rooms (supervisor)', 'Housekeeping'],
   ['housekeeping.stock', 'View housekeeping stock, issues & usage', 'Housekeeping'], ['housekeeping.reports', 'Manage damage, missing-item & lost-and-found records', 'Housekeeping'],
   ['housekeeping.performance', 'View housekeeping staff performance', 'Housekeeping'], ['housekeeping.configure', 'Configure housekeeping checklists & targets', 'Housekeeping'],
+  ['areacleaning.assign', 'Assign cleaning of non-room places & manage the place list', 'Housekeeping'],
   // Phase 6 - Restaurant, Room Service & POS (TBC: who may do what was not defined by the client - editable demo defaults)
   ['restaurant.view', 'View restaurant tables, menu, orders, bills & kitchen tickets', 'Restaurant'], ['restaurant.tables', 'Create, edit & take tables in or out of service', 'Restaurant'],
   ['restaurant.reservations', 'Create & manage table reservations', 'Restaurant'], ['restaurant.menu', 'Create & edit menu categories and items', 'Restaurant'],
@@ -226,6 +227,10 @@ const DEFAULT_ROLES_BASE = [
 // Phase 11: every default role gets the self-service set; managers / Director get their bundle (Owner & GM already hold ALL).
 const DEFAULT_ROLES = [...DEFAULT_ROLES_BASE.map((r) => ({ ...r, permissions: [...new Set([...r.permissions, ...(STF_ROLE[r.key] || STF_SELF), ...(NA_ROLE[r.key] || []), ...(P14.ROLE_ADD[r.key] || [])])] })),
   ...P14.NEW_ROLES.map((r) => ({ ...r, permissions: [...new Set([...r.permissions, ...STF_SELF])] }))]; // Phase 14: Security Supervisor / Guard, Laundry Supervisor, Driver (editable demo defaults)
+
+// Area cleaning: every manager role (Owner holds ALL; GM gets it through ALL).
+const isManager = (key) => key.endsWith('_manager') && key !== 'general_manager';
+for (const r of DEFAULT_ROLES) if (isManager(r.key) && !r.permissions.includes('areacleaning.assign')) r.permissions.push('areacleaning.assign');
 
 const DEPARTMENTS = ['Management', 'Front Office', 'Housekeeping', 'Restaurant', 'Kitchen', 'Bar', 'Accounts', 'Stores', 'Purchase', 'Maintenance', 'Sales', ...P14.EXTRA_DEPARTMENTS];
 

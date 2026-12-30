@@ -7,6 +7,7 @@ import { useAuth } from '../store/auth';
 import { toast } from '../store/toast';
 import { Async, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Pills, Select, Table, TBC } from '../components/ui';
 import { Modal } from '../components/feedback';
+import InvoiceButton from '../components/InvoiceButton';
 import { fmtDateTime, fmtHotelDate, fullName, money } from '../utils/format';
 
 export function Bills() {
@@ -34,7 +35,7 @@ export function BillDetail() {
   const { id } = useParams(); const can = useAuth((s) => s.can); const st = useGet(`/bills/${id}`); const [pay, setPay] = useState(false);
   return <Async state={st} isEmpty={() => false}>{(b) => (<>
     <Link to="/bills" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-brand-700"><ArrowLeft size={15} />Guest bills</Link>
-    <PageHeader title={b.folioNumber} subtitle={`${fullName(b.guest)} · Room ${b.room?.roomNumber || '—'} · ${b.reservation?.reservationNumber}`} actions={<>{can('bills.payment') && <Button onClick={() => setPay(true)}><Plus size={15} />Record payment</Button>}<Link className="btn btn-secondary" to={`/reservations/${b.reservation?._id}`}>Booking</Link></>} />
+    <PageHeader title={b.folioNumber} subtitle={`${fullName(b.guest)} · Room ${b.room?.roomNumber || '—'} · ${b.reservation?.reservationNumber}`} actions={<><InvoiceButton folioId={b._id} />{can('bills.payment') && <Button onClick={() => setPay(true)}><Plus size={15} />Record payment</Button>}<Link className="btn btn-secondary" to={`/reservations/${b.reservation?._id}`}>Booking</Link></>} />
     <div className="mb-4 grid gap-3 sm:grid-cols-3"><Card><p className="label">Total charges</p><p className="text-2xl font-extrabold">{money(b.totalCharges)}</p></Card><Card><p className="label">Paid</p><p className="text-2xl font-extrabold text-green-700">{money(b.totalPaid)}</p></Card><Card><p className="label">Outstanding</p><p className={`text-2xl font-extrabold ${b.outstanding > 0 ? 'text-red-600' : ''}`}>{money(b.outstanding)}</p></Card></div>
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Charges" pad={false} badge={<TBC>Taxes & invoice format TBC</TBC>}><Table dense rows={b.charges} empty={<EmptyState title="No charges posted yet" text="Room charges post when the guest checks in." />} columns={[{ header: 'Description', key: 'description' }, { header: 'Type', render: (c) => <Badge>{c.type}</Badge> }, { header: 'Amount', className: 'text-right', render: (c) => money(c.amount) }]} /></Card>

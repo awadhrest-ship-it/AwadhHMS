@@ -60,6 +60,7 @@ router.post('/room-categories', rp('rooms.create'), rooms.createCategory);
 router.put('/room-categories/:id', rp('rooms.edit'), rooms.updateCategory);
 
 router.get('/rooms/availability', rp('rooms.view'), rooms.availability);
+router.get('/rooms/category-availability', rp('rooms.view'), require('../controllers/categoryAvailabilityController'));
 router.get('/rooms', rp('rooms.view'), rooms.listRooms);
 router.post('/rooms', rp('rooms.create'), rooms.createRoom);
 router.get('/rooms/:id', rp('rooms.view'), rooms.getRoom);
@@ -95,6 +96,12 @@ router.post('/reservations/:id/check-out', rp('reservations.checkout'), reservat
 router.get('/bills', rp('bills.view'), bills.list);
 router.get('/bills/:id', rp('bills.view'), bills.get);
 router.post('/bills/:id/payment', rp('bills.payment'), bills.addPayment);
+router.get('/bills/:id/invoice', rp('bills.view'), bills.invoice);
+router.post('/bills/:id/discounts', rp('bills.edit'), bills.addDiscount);
+router.put('/bills/:id/discounts/:chargeId', rp('bills.edit'), bills.editDiscount);
+router.delete('/bills/:id/discounts/:chargeId', rp('bills.edit'), bills.removeDiscount);
+router.put('/bills/:id/payments/:paymentId', rp('bills.edit'), bills.editPayment);
+router.delete('/bills/:id/payments/:paymentId', rp('bills.edit'), bills.deletePayment);
 
 router.get('/complaints/categories', rp('complaints.view'), complaints.categories);
 router.get('/complaints', rp('complaints.view'), complaints.list);
@@ -152,6 +159,19 @@ router.get('/audit-logs/modules', rp('audit.view'), audit.modules);
 router.get('/notifications', audit.myNotifications);
 router.post('/notifications/read-all', audit.markAllRead);
 router.post('/notifications/:id/read', audit.markRead);
+
+/* ---- Area cleaning (non-room places). Managers: areacleaning.assign (any department). Cleaners: housekeeping.work, own jobs only ---- */
+const areas = require('../controllers/areaCleaningController');
+router.get('/area-cleaning/areas', rp('areacleaning.assign'), areas.areas);
+router.post('/area-cleaning/areas', rp('areacleaning.assign'), areas.addArea);
+router.patch('/area-cleaning/areas/:id', rp('areacleaning.assign'), areas.renameArea);
+router.delete('/area-cleaning/areas/:id', rp('areacleaning.assign'), areas.removeArea);
+router.get('/area-cleaning/staff', rp('areacleaning.assign'), areas.staff);
+router.get('/area-cleaning/tasks', rp('areacleaning.assign'), areas.list);
+router.post('/area-cleaning/tasks', rp('areacleaning.assign'), areas.assign);
+router.post('/area-cleaning/tasks/:id/cancel', rp('areacleaning.assign'), areas.cancel);
+router.get('/area-cleaning/my-tasks', rp('housekeeping.work'), areas.mine);
+router.post('/area-cleaning/my-tasks/:id/complete', rp('housekeeping.work'), areas.complete);
 
 /* ---- Phase 5: Housekeeping. Own tasks need only housekeeping.work; everything else is permission-gated and re-checked in the service ---- */
 router.get('/housekeeping/board', rp('housekeeping.view', 'housekeeping.work'), hkc.board);

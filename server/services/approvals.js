@@ -5,7 +5,8 @@ const { DEFAULT_APPROVAL_RULES } = require('../config/permissions');
 const { bad, forbidden, notFound } = require('../utils/ApiError');
 
 const handlers = {}; // type -> { apply(request, req), onReject?(request, req) }
-const registerHandler = (type, h) => { handlers[type] = h; };
+// A handler may be limited to one referenceModel, so two modules can share an approval type (e.g. restaurant and room-bill discounts).
+const registerHandler = (type, h, model) => { handlers[model ? `${type}:${model}` : type] = h; };
 
 /** Resolve rule for a type. Thresholds are TBC (Q41): if thresholds exist they are used, else the default approverRoles. */
 async function ruleFor(type, amount = 0) {
@@ -43,7 +44,7 @@ async function decide(req, id, approve, { reason, comments } = {}) {
   if (!(await canDecide(req.user, ar))) throw forbidden('You are not an approver for this request type');
   if (!approve && !reason) throw bad('A rejection reason is required');
   const before = ar.toObject();
-  const h = handlers[ar.type];
+  const h = handlers[`${ar.type}:${ar.referenceModel}`] || handlers[ar.type];
   if (approve && h?.apply) await h.apply(ar, req);
   if (!approve && h?.onReject) await h.onReject(ar, req);
   ar.status = approve ? 'Approved' : 'Rejected';

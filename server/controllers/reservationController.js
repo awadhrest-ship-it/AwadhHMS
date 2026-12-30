@@ -56,7 +56,7 @@ exports.priceChange = wrap(async (req, res) => {
   res.status(202).json({ success: true, approvalRequired: true, data: ar, message: 'Price change submitted for approval' });
 });
 exports.checkIn = wrap(async (req, res) => {
-  const b = parse(z.object({ room: z.string().length(24).optional(), idVerified: z.boolean(), allowCategoryChange: z.boolean().optional(), document: z.object({ type: z.string(), number: z.string().optional(), fileName: z.string().optional() }).optional() }), req.body);
+  const b = parse(z.object({ room: z.string().length(24).optional(), idVerified: z.boolean(), checkedInAt: z.string().datetime({ offset: true }).optional(), allowCategoryChange: z.boolean().optional(), document: z.object({ type: z.string(), number: z.string().optional(), fileName: z.string().optional() }).optional() }), req.body);
   res.json({ success: true, data: await svc.checkIn(req, req.params.id, b), message: 'Guest checked in' });
 });
 exports.checkOut = wrap(async (req, res) => {

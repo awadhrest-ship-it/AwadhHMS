@@ -1,6 +1,6 @@
 const { Schema, model } = require('mongoose');
 const chargeSchema = new Schema({
-  type: { type: String, enum: ['Room', 'Extra Bed', 'Room Service', 'Tax', 'Other', 'Banquet', 'Laundry', 'Transport'], default: 'Other' }, // Room Service reserved for Phase 6
+  type: { type: String, enum: ['Room', 'Extra Bed', 'Room Service', 'Tax', 'Other', 'Banquet', 'Laundry', 'Transport', 'Discount'], default: 'Other' }, // Room Service reserved for Phase 6
   description: String,
   date: { type: Date, default: Date.now },
   quantity: { type: Number, default: 1 },

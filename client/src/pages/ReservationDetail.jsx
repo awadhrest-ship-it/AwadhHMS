@@ -45,7 +45,7 @@ export default function ReservationDetail() {
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold">{r.reservationNumber}</h1><div className="mt-1 flex flex-wrap gap-1.5"><Badge tone={RES_TONE[r.status]}>{r.status}</Badge><Badge tone={PAY_TONE[r.paymentStatus]}>{r.paymentStatus}</Badge>{r.pendingApproval && <Badge tone="amber">Approval pending</Badge>}</div></div>
         <div className="flex flex-wrap gap-2">
           {r.status === 'Confirmed' && can('reservations.checkin') && <Button onClick={() => nav(`/check-in?res=${r._id}`)}>Check-in</Button>}
-          {r.status === 'Pending' && !r.room && can('reservations.checkin') && <Button onClick={() => nav(`/check-in?res=${r._id}`)}>Assign room</Button>}
+          {['Pending', 'Confirmed'].includes(r.status) && !r.room && can('reservations.checkin') && <Button onClick={() => nav(`/check-in?res=${r._id}`)}>Assign room</Button>}
           {r.status === 'Checked In' && can('reservations.checkout') && <Button onClick={() => nav(`/check-out?res=${r._id}`)}>Check-out</Button>}
           {r.folio && can('bills.view') && <Button variant="secondary" onClick={() => nav(`/bills/${r.folio._id}`)}><Receipt size={14} />Bill</Button>}
           {editable && can('reservations.edit') && <Button variant="secondary" onClick={() => setDlg('edit')}><Pencil size={14} />Edit</Button>}

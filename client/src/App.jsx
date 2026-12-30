@@ -68,6 +68,7 @@ import HkSupplies from './pages/housekeeping/Supplies';
 import HkReports from './pages/housekeeping/Reports';
 import HkPerformance from './pages/housekeeping/Performance';
 import HkSettings from './pages/housekeeping/Settings';
+import HkAreas from './pages/housekeeping/Areas';
 import RestOverview from './pages/restaurant/Overview';
 import RestPos from './pages/restaurant/Pos';
 import RestOrders from './pages/restaurant/Orders';
@@ -241,6 +242,7 @@ export default function App() {
             <Route path="maintenance/schedules/:id" element={<Guard perm={['maintenance.schedule.view', 'maintenance.schedule.manage']}><MntScheduleDetail /></Guard>} />
             <Route path="maintenance/settings" element={<Guard perm={['maintenance.configure', 'maintenance.reports.view']}><MntSettings /></Guard>} />
             <Route path="housekeeping" element={<Guard perm={['housekeeping.view']}><HkBoard /></Guard>} />
+            <Route path="housekeeping/areas" element={<Guard perm={['areacleaning.assign']}><HkAreas /></Guard>} />
             <Route path="housekeeping/my-tasks" element={<Guard perm={['housekeeping.work']}><HkMyTasks /></Guard>} />
             <Route path="housekeeping/tasks/:id" element={<Guard perm={['housekeeping.view', 'housekeeping.work']}><HkTaskDetail /></Guard>} />
             <Route path="housekeeping/inspections" element={<Guard perm={['housekeeping.inspect', 'housekeeping.view']}><HkInspections /></Guard>} />

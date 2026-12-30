@@ -10,6 +10,7 @@ module.exports = {
   // Phase 5 - Housekeeping
   Attachment: require('./Attachment'), HousekeepingTask: require('./HousekeepingTask'), RoomInspection: require('./RoomInspection'),
   SupplyUse: require('./SupplyUse'), HousekeepingReport: require('./HousekeepingReport'),
+  ...require('./AreaCleaning'),
   // Phase 6 - Restaurant, Room Service & POS
   RestaurantTable: require('./RestaurantTable'), RestaurantReservation: require('./RestaurantReservation'), MenuCategory: require('./MenuCategory'), MenuItem: require('./MenuItem'),
   RestaurantOrder: require('./RestaurantOrder'), KitchenTicket: require('./KitchenTicket'), RestaurantBill: require('./RestaurantBill'), RestaurantPayment: require('./RestaurantPayment'),

@@ -183,6 +183,18 @@ async function runMigrations({ log = () => {} } = {}) {
   for (const [code, name, kind] of [['REC', 'Reception', 'Reception'], ['COM', 'Common counter', 'Common']]) {
     const { CashCounter } = require('../models'); const r = await CashCounter.updateOne({ code }, { $setOnInsert: { code, name, kind, active: true, coverageNote: kind === 'Common' ? 'Coverage not yet confirmed by the hotel' : undefined } }, { upsert: true }); if (r.upsertedCount) report.cashCounters = (report.cashCounters || 0) + 1;
   }
+  // Area cleaning: one-time, additive grant to the default manager roles, and three starter places (once, so removals stick)
+  for (const def of DEFAULT_ROLES) {
+    if (!def.permissions.includes('areacleaning.assign')) continue;
+    await once(`area-cleaning-role:${def.key}`, 'Grant area-cleaning assignment to the default role (additive only)', async () => {
+      const r = await Role.updateOne({ key: def.key, permissions: { $ne: 'areacleaning.assign' } }, { $push: { permissions: 'areacleaning.assign' } });
+      report.rolePermissionGrants += r.modifiedCount || 0;
+    });
+  }
+  await once('area-cleaning-places', 'Starter list of non-room cleaning places', async () => {
+    const { CleaningArea } = require('../models');
+    for (const name of ['Corridor', 'Lawn', 'Reception']) await CleaningArea.updateOne({ nameKey: name.toLowerCase() }, { $setOnInsert: { name, active: true } }, { upsert: true });
+  });
   // Phase 7: existing kitchen tickets get an explicit status on every item (copied from the ticket). Additive: nothing is deleted or re-interpreted.
   await once('phase7-ticket-item-status', 'Back-fill KitchenTicket item statuses', async () => {
     const { KitchenTicket } = require('../models');
@@ -203,7 +215,7 @@ async function runMigrations({ log = () => {} } = {}) {
   // make sure unique indexes of the new collections exist before the first write
   const M = require('../models');
   for (const name of ['Unit', 'InventoryCategory', 'InventoryItem', 'StockBalance', 'StockMovement', 'StockLedger', 'StockAlert', 'PriceHistory', 'Stocktake', 'Migration',
-    'HousekeepingTask', 'RoomInspection', 'SupplyUse', 'HousekeepingReport', 'Attachment',
+    'CleaningArea', 'AreaTask', 'HousekeepingTask', 'RoomInspection', 'SupplyUse', 'HousekeepingReport', 'Attachment',
     'RestaurantTable', 'RestaurantReservation', 'MenuCategory', 'MenuItem', 'RestaurantOrder', 'KitchenTicket', 'RestaurantBill', 'RestaurantPayment', 'RestaurantClosing',
     'Recipe', 'RecipeVersion', 'KitchenConsumption', 'KitchenWastage', 'KitchenPrepList', 'KitchenDelayAlert',
     'Vendor', 'PurchaseBudget', 'PurchaseRequest', 'VendorQuotation', 'QuotationComparison', 'PurchaseOrder', 'GoodsReceipt', 'PurchaseReturn', 'VendorInvoice', 'VendorPayment',

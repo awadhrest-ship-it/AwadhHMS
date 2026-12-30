@@ -1,6 +1,6 @@
 const { Reservation, Room, Guest, Folio, Payment, Property, Counter } = require('../models');
 const { quote } = require('./pricing');
-const { assertRoomBookable, withRoomLock } = require('./availability');
+const { assertRoomBookable, withRoomLock, categoryAvailability } = require('./availability');
 const { setRoomStatus } = require('./roomStatus');
 const { audit } = require('./audit');
 const { notify } = require('./notify');
@@ -23,7 +23,8 @@ async function refreshPaymentStatus(reservation) {
   if (!reservation.folio) return;
   const folio = await Folio.findById(reservation.folio);
   await folio.recalc(); await folio.save();
-  const due = Math.max(reservation.totalAmount, folio.totalCharges);
+  const discount = -folio.charges.filter((c) => c.type === 'Discount').reduce((s, c) => s + c.amount, 0);
+  const due = Math.max(reservation.totalAmount - discount, folio.totalCharges);
   reservation.paymentStatus = folio.totalPaid <= 0 ? 'Pending' : folio.totalPaid >= due ? 'Paid' : 'Part-paid';
   await reservation.save();
 }
@@ -53,6 +54,10 @@ async function create(req, body) {
   const q = await quote({ categoryId, ratePlanId: body.ratePlan, checkIn: body.checkIn, checkOut: body.checkOut, adults: body.adults, children: body.children, extraBed: body.extraBed, clientName: guest.corporate?.name || guest.travelAgent?.name, source: body.source });
   const build = async () => {
     if (room) await assertRoomBookable(room._id, body.checkIn, body.checkOut);
+    else {
+      const [cat] = await categoryAvailability({ checkIn: body.checkIn, checkOut: body.checkOut, categoryId });
+      if (!cat?.free) throw conflict('No room of this category is free for these dates');
+    }
     const reservation = await Reservation.create({
       reservationNumber: await Counter.next('RES', 4),
       guest: guest._id, room: room?._id, roomCategory: categoryId,
@@ -70,7 +75,7 @@ async function create(req, body) {
     }
     return reservation;
   };
-  const reservation = room ? await withRoomLock(room._id, build) : await build();
+  const reservation = await withRoomLock(room ? room._id : `category:${categoryId}`, build);
   if (room && reservation.status === 'Confirmed') await syncReservedFlag(room, reservation, req);
   await audit(req, { action: 'create', module: 'Reservations', entity: 'Reservation', entityId: reservation._id, entityLabel: label(reservation), newValue: reservation });
   if (!room) await notify({ type: 'pending_checkin', title: 'Booking needs a room', message: `${reservation.reservationNumber} has no room assigned`, link: `/reservations/${reservation._id}`, severity: 'warning', permission: 'reservations.checkin' });
@@ -207,8 +212,11 @@ async function checkIn(req, id, body = {}) {
     if (String(room.category) !== String(r.roomCategory) && !body.allowCategoryChange) throw bad('Selected room is a different category from the booking. Confirm the category change to continue.');
     if (!['Available', 'Reserved', 'Vacant & Clean'].includes(room.status)) throw conflict(`Room ${room.roomNumber} is ${room.status} and not ready for a guest`);
     if (r.checkIn > today()) throw bad(`Arrival is on ${fmt(r.checkIn)}; early check-in is not allowed yet`); // early check-in rules TBC Q13
+    const at = body.checkedInAt ? new Date(body.checkedInAt) : new Date();
+    if (at > new Date(Date.now() + 5 * 60000)) throw bad('Check-in date and time cannot be in the future');
+    if (new Date(at.getTime() + 5.5 * 36e5).toISOString().slice(0, 10) < fmt(r.checkIn)) throw bad(`Check-in cannot be before the booked arrival date (${fmt(r.checkIn)})`);
     const before = r.toObject();
-    r.room = room._id; r.status = 'Checked In'; r.checkedInAt = new Date(); r.checkedInBy = req.user._id; r.idVerified = true;
+    r.room = room._id; r.status = 'Checked In'; r.checkedInAt = at; r.checkedInBy = req.user._id; r.idVerified = true;
     if (body.document?.type) {
       await Guest.updateOne({ _id: r.guest._id }, { $push: { documents: { type: body.document.type, number: body.document.number, fileName: body.document.fileName } } });
     }
@@ -230,6 +238,7 @@ async function checkOut(req, id, body = {}) {
   const r = await Reservation.findById(id);
   if (!r) throw notFound('Reservation not found');
   if (r.status !== 'Checked In') throw bad(`Only checked-in guests can be checked out (this one is ${r.status})`);
+  if (await require('../models').ApprovalRequest.exists({ type: 'Discount', referenceModel: 'Folio', referenceId: r.folio, status: 'Pending' })) throw conflict('A discount on this bill is waiting for approval. Approve or reject it before check-out.');
   const folio = await Folio.findById(r.folio); await folio.recalc();
   if (folio.outstanding > 0.009 && !body.allowOutstanding) throw conflict(`Outstanding balance of ${folio.outstanding} must be collected first`, { outstanding: folio.outstanding });
   const before = r.toObject();
