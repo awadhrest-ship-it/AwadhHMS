@@ -55,6 +55,12 @@ exports.list = wrap(async (req, res) => {
   res.json({ success: true, data: rows.slice((page - 1) * limit, page * limit), total, page, pages: Math.ceil(total / limit) });
 });
 
+/** Company names for the guest form dropdown. Names only, so front-desk roles need no access to the corporate module. */
+exports.companies = wrap(async (req, res) => {
+  const { CorporateAccount } = require('../models');
+  res.json({ success: true, data: await CorporateAccount.find({ status: { $ne: 'Inactive' } }).select('name status').sort({ name: 1 }).lean() });
+});
+
 exports.match = wrap(async (req, res) => res.json({ success: true, data: await findMatches(req.query) }));
 
 exports.create = wrap(async (req, res) => {

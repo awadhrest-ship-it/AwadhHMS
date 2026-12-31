@@ -81,11 +81,13 @@ router.put('/rate-plans/:id', rp('rates.edit'), rates.update);
 router.get('/guests', rp('guests.view'), guests.list);
 router.get('/guests/match', rp('guests.view'), guests.match);
 router.post('/guests', rp('guests.create'), guests.create);
+router.get('/guests/companies', rp('guests.view', 'guests.create'), guests.companies); // must stay above /guests/:id
 router.get('/guests/:id', rp('guests.view'), guests.get);
 router.put('/guests/:id', rp('guests.edit'), guests.update);
 
 router.get('/reservations', rp('reservations.view'), reservations.list);
 router.post('/reservations', rp('reservations.create'), reservations.create);
+router.post('/reservations/walk-in', rp('reservations.checkin'), rp('reservations.create'), reservations.walkIn); // needs BOTH rights
 router.get('/reservations/:id', rp('reservations.view'), reservations.get);
 router.put('/reservations/:id', rp('reservations.edit'), reservations.update);
 router.post('/reservations/:id/cancel', rp('reservations.cancel'), reservations.cancel);

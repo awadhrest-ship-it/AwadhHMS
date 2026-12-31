@@ -38,6 +38,26 @@ async function syncReservedFlag(room, reservation, req) {
   }
 }
 
+/** Writes the reservation, its folio and any advance. Callers validate first and hold the lock. */
+async function insertBooking(req, { body, guest, room, categoryId, q }) {
+  const reservation = await Reservation.create({
+    reservationNumber: await Counter.next('RES', 4),
+    guest: guest._id, room: room?._id, roomCategory: categoryId,
+    checkIn: toDate(body.checkIn), checkOut: toDate(body.checkOut), adults: body.adults, children: body.children || 0, extraBed: !!body.extraBed,
+    ratePlan: body.ratePlan, nightlyRate: q.nightlyRate, rateBreakdown: q.breakdown, numberOfNights: q.nights,
+    extraBedAmount: q.extraBedAmount, subtotal: q.subtotal, taxAmount: q.taxAmount, totalAmount: q.total,
+    advanceAmount: body.advanceAmount || 0, status: body.status || (room ? 'Confirmed' : 'Pending'),
+    specialRequests: body.specialRequests, source: body.source || 'Walk-in', createdBy: req.user._id,
+  });
+  const folio = await Folio.create({ folioNumber: await Counter.next('FOL', 4), reservation: reservation._id, guest: guest._id, room: room?._id });
+  reservation.folio = folio._id; await reservation.save();
+  if (body.advanceAmount > 0) {
+    await Payment.create({ folio: folio._id, guest: guest._id, reservation: reservation._id, amount: body.advanceAmount, kind: 'Advance', method: body.advanceMethod, receivedBy: req.user._id });
+    await refreshPaymentStatus(reservation);
+  }
+  return reservation;
+}
+
 async function create(req, body) {
   const guest = await Guest.findById(body.guest);
   if (!guest) throw bad('Guest not found');
@@ -58,22 +78,7 @@ async function create(req, body) {
       const [cat] = await categoryAvailability({ checkIn: body.checkIn, checkOut: body.checkOut, categoryId });
       if (!cat?.free) throw conflict('No room of this category is free for these dates');
     }
-    const reservation = await Reservation.create({
-      reservationNumber: await Counter.next('RES', 4),
-      guest: guest._id, room: room?._id, roomCategory: categoryId,
-      checkIn: toDate(body.checkIn), checkOut: toDate(body.checkOut), adults: body.adults, children: body.children || 0, extraBed: !!body.extraBed,
-      ratePlan: body.ratePlan, nightlyRate: q.nightlyRate, rateBreakdown: q.breakdown, numberOfNights: q.nights,
-      extraBedAmount: q.extraBedAmount, subtotal: q.subtotal, taxAmount: q.taxAmount, totalAmount: q.total,
-      advanceAmount: body.advanceAmount || 0, status: body.status || (room ? 'Confirmed' : 'Pending'),
-      specialRequests: body.specialRequests, source: body.source || 'Walk-in', createdBy: req.user._id,
-    });
-    const folio = await Folio.create({ folioNumber: await Counter.next('FOL', 4), reservation: reservation._id, guest: guest._id, room: room?._id });
-    reservation.folio = folio._id; await reservation.save();
-    if (body.advanceAmount > 0) {
-      await Payment.create({ folio: folio._id, guest: guest._id, reservation: reservation._id, amount: body.advanceAmount, kind: 'Advance', method: body.advanceMethod, receivedBy: req.user._id });
-      await refreshPaymentStatus(reservation);
-    }
-    return reservation;
+    return insertBooking(req, { body, guest, room, categoryId, q });
   };
   const reservation = await withRoomLock(room ? room._id : `category:${categoryId}`, build);
   if (room && reservation.status === 'Confirmed') await syncReservedFlag(room, reservation, req);
@@ -215,6 +220,12 @@ async function checkIn(req, id, body = {}) {
     const at = body.checkedInAt ? new Date(body.checkedInAt) : new Date();
     if (at > new Date(Date.now() + 5 * 60000)) throw bad('Check-in date and time cannot be in the future');
     if (new Date(at.getTime() + 5.5 * 36e5).toISOString().slice(0, 10) < fmt(r.checkIn)) throw bad(`Check-in cannot be before the booked arrival date (${fmt(r.checkIn)})`);
+    return completeCheckIn(req, r, room, body, at);
+  });
+}
+
+/** Marks a validated reservation as checked in: stay, ID document, room charges, room status, audit. */
+async function completeCheckIn(req, r, room, body, at, note = 'Check-in') {
     const before = r.toObject();
     r.room = room._id; r.status = 'Checked In'; r.checkedInAt = at; r.checkedInBy = req.user._id; r.idVerified = true;
     if (body.document?.type) {
@@ -228,10 +239,47 @@ async function checkIn(req, id, body = {}) {
     r.folio = folio._id; await r.save();
     await setRoomStatus(room, 'Occupied', req, { reason: `Checked in ${r.reservationNumber}`, action: 'check-in' });
     await refreshPaymentStatus(r);
-    await audit(req, { action: 'status', module: 'Front Desk', entity: 'Reservation', entityId: r._id, entityLabel: label(r), oldValue: { status: before.status, room: before.room }, newValue: { status: 'Checked In', room: room.roomNumber }, note: 'Check-in' });
+    await audit(req, { action: 'status', module: 'Front Desk', entity: 'Reservation', entityId: r._id, entityLabel: label(r), oldValue: { status: before.status, room: before.room }, newValue: { status: 'Checked In', room: room.roomNumber }, note });
     events.publish('checkin.completed', { reservationId: r._id, roomId: room._id });
     return load(r._id);
-  });
+}
+
+/**
+ * Walk-in: a guest at the desk with no booking. One action creates the stay record and checks it in, so billing, check-out,
+ * housekeeping and night audit work exactly as for a booked guest. Everything is validated BEFORE anything is written.
+ */
+async function walkIn(req, body) {
+  const guest = await Guest.findById(body.guest);
+  if (!guest) throw bad('Guest not found');
+  if (guest.blacklist) throw conflict(`Guest is blacklisted${guest.blacklistReason ? ': ' + guest.blacklistReason : ''}`);
+  if (!body.idVerified) throw bad('Confirm guest identity verification before check-in');
+  const room = await Room.findById(body.room);
+  if (!room) throw bad('Select a room');
+  const checkIn = today(), checkOut = toDate(body.checkOut);
+  if (checkOut <= checkIn) throw bad('Check-out must be after today');
+  const at = body.checkedInAt ? new Date(body.checkedInAt) : new Date();
+  if (at > new Date(Date.now() + 5 * 60000)) throw bad('Check-in date and time cannot be in the future');
+  if (new Date(at.getTime() + 5.5 * 36e5).toISOString().slice(0, 10) !== fmt(checkIn)) throw bad('A walk-in check-in is recorded on today\'s date');
+  const prop = await Property.findOne();
+  if (body.advanceAmount > 0 && !(prop.settings.paymentMethods || []).includes(body.advanceMethod)) throw bad('Select a valid payment method for the payment');
+  const category = await require('../models').RoomCategory.findById(room.category);
+  if (!category) throw bad('Room category not found');
+  if (body.adults + (body.children || 0) > category.capacity + (body.extraBed ? 1 : 0)) throw bad(`${category.name} sleeps ${category.capacity}. Add an extra bed or choose a larger room.`);
+  if (body.ratePlan) await require('./phase14/sales').assertRateEligible({ guest, ratePlan: await require('../models').RatePlan.findById(body.ratePlan), checkIn, checkOut });
+  const q = await quote({ categoryId: category._id, ratePlanId: body.ratePlan, checkIn, checkOut, adults: body.adults, children: body.children, extraBed: body.extraBed, clientName: guest.corporate?.name || guest.travelAgent?.name, source: 'Walk-in' });
+
+  // Category lock first, then room lock: bookings without a room lock the category, bookings with a room lock the room.
+  return withRoomLock(`category:${category._id}`, () => withRoomLock(room._id, async () => {
+    const fresh = await assertRoomBookable(room._id, checkIn, checkOut);
+    if (!['Available', 'Reserved', 'Vacant & Clean'].includes(fresh.status)) throw conflict(`Room ${fresh.roomNumber} is ${fresh.status} and not ready for a guest`);
+    // Bookings made without a room number still need a room of this category: a walk-in must not take the last one.
+    const [left] = await categoryAvailability({ checkIn, checkOut, categoryId: category._id });
+    if (!left?.free) throw conflict(`The remaining ${category.name} rooms are held for existing bookings on these dates. Choose another category.`);
+    const made = await insertBooking(req, { body: { ...body, checkIn, checkOut, source: 'Walk-in', status: 'Confirmed' }, guest, room: fresh, categoryId: category._id, q });
+    await audit(req, { action: 'create', module: 'Reservations', entity: 'Reservation', entityId: made._id, entityLabel: label(made), newValue: made, note: 'Walk-in' });
+    const r = await Reservation.findById(made._id).populate('guest');
+    return completeCheckIn(req, r, fresh, body, at, 'Walk-in check-in');
+  }));
 }
 
 async function checkOut(req, id, body = {}) {
@@ -256,4 +304,4 @@ async function checkOut(req, id, body = {}) {
   return load(r._id);
 }
 
-module.exports = { create, update, requestCancellation, requestRateOverride, checkIn, checkOut, load, populate, refreshPaymentStatus };
+module.exports = { create, walkIn, update, requestCancellation, requestRateOverride, checkIn, checkOut, load, populate, refreshPaymentStatus };

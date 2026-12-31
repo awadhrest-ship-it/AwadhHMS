@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { LogIn, LogOut } from 'lucide-react';
+import { LogIn, LogOut, UserPlus } from 'lucide-react';
 import api from '../services/api';
 import { useAction, useGet } from '../hooks/useApi';
 import { useAuth } from '../store/auth';
@@ -62,7 +62,7 @@ export default function CheckInOut({ mode }) {
   const [gone, setGone] = useState(null);       // the guest just checked out, so the invoice can still be printed
   const done = (r) => { setGone(r?.folio ? r : null); setSp({}); list.reload(); };
   return (<>
-    <PageHeader title="Check-in / Check-out" subtitle="Reservation → guest verification → room assignment → check-in → stay → check-out" />
+    <PageHeader title="Check-in / Check-out" subtitle="Reservation → guest verification → room assignment → check-in → stay → check-out" actions={can('reservations.checkin') && can('reservations.create') && <Button onClick={() => nav('/check-in/walk-in')}><UserPlus size={15} />Walk-in check-in</Button>} />
     <Pills className="mb-5" value={mode} onChange={(k) => nav(k === 'in' ? '/check-in' : '/check-out')} items={[...(can('reservations.checkin') ? [{ key: 'in', label: 'Arrivals' }] : []), ...(can('reservations.checkout') ? [{ key: 'out', label: 'In-house / departures' }] : [])]} />
     <div className="grid gap-4 xl:grid-cols-[1fr_1.1fr]">
       <Card title={isIn ? 'Ready to check in' : 'Guests in-house'} pad={false}>

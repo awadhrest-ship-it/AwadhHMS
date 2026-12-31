@@ -1,14 +1,29 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { useAction, useGet } from '../hooks/useApi';
+import { useAuth } from '../store/auth';
 import { toast } from '../store/toast';
 import { Button, Field, Input, Select, Switch, Textarea } from './ui';
 import { Modal } from './feedback';
+import { DynForm, Modal as FormModal } from '../pages/phase14/kit';
+import { partyFields, fixContacts } from '../pages/phase14/partyFields';
+
+const ADD_NEW = '__add_new__';
+
+/** The same "New account" form as Corporate sales -> Accounts, opened on top of the guest form. */
+function NewCompany({ onClose, onCreated }) {
+  const [run, busy] = useAction();
+  const submit = async (b) => { const r = await run(() => api.post('/sales/accounts', fixContacts(b))); toast.success('Company added'); onCreated(r.data.data); };
+  return createPortal(<FormModal wide title="New account" onClose={onClose}><DynForm fields={partyFields(false)} busy={busy} onCancel={onClose} onSubmit={submit} /></FormModal>, document.body);
+}
 
 /** Create / edit a guest. Duplicate (configurable repeat-guest rule, TBC) returns 409 with the existing guest. */
 export default function GuestForm({ guest, onClose, onSaved }) {
   const prop = useGet('/property');
+  const canAddCompany = useAuth((s) => s.can)('sales.account.manage');
+  const companies = useGet('/guests/companies'); const [adding, setAdding] = useState(false);
   const [f, setF] = useState({
     firstName: guest?.firstName || '', lastName: guest?.lastName || '', phone: guest?.phone || '', email: guest?.email || '', address: guest?.address || '',
     corpName: guest?.corporate?.name || '', corpDesig: guest?.corporate?.designation || '', agentName: guest?.travelAgent?.name || '',
@@ -20,7 +35,8 @@ export default function GuestForm({ guest, onClose, onSaved }) {
   const save = async (force) => {
     setErrs({}); setDups(null);
     const body = { firstName: f.firstName.trim(), lastName: f.lastName.trim(), phone: f.phone.trim(), email: f.email.trim(), address: f.address,
-      corporate: f.corpName || f.corpDesig ? { name: f.corpName, designation: f.corpDesig } : undefined, travelAgent: f.agentName ? { name: f.agentName } : undefined,
+      // Editing a guest who had a company: always send it, so choosing "No company" really clears it.
+      corporate: f.corpName || f.corpDesig || guest?.corporate?.name || guest?.corporate?.designation ? { name: f.corpName, designation: f.corpDesig, contactNote: guest?.corporate?.contactNote || undefined } : undefined, travelAgent: f.agentName ? { name: f.agentName } : undefined,
       preferences: f.preferences.split(',').map((x) => x.trim()).filter(Boolean), vip: f.vip, blacklist: f.blacklist, blacklistReason: f.blacklist ? f.blacklistReason : '',
       marketingConsent: f.marketingConsent, communicationPreferences: { whatsapp: f.whatsapp, sms: f.sms, email: f.emailPref }, notes: f.notes };
     try {
@@ -28,8 +44,10 @@ export default function GuestForm({ guest, onClose, onSaved }) {
       toast.success(guest ? 'Guest updated' : 'Guest created'); onSaved(r.data.data);
     } catch (e) { if (e.status === 409 && e.details) setDups(e.details); else setErrs({ ...e.fields, _: e.message }); }
   };
-  return (
-    <Modal open onClose={onClose} size="lg" title={guest ? `Edit ${guest.firstName}` : 'New guest'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => save(false)} loading={busy} disabled={!f.firstName || !f.phone}>{guest ? 'Save changes' : 'Create guest'}</Button></>}>
+  const list = companies.data || [];
+  const pickCompany = (e) => (e.target.value === ADD_NEW ? setAdding(true) : setF({ ...f, corpName: e.target.value }));
+  return (<>
+    <Modal open onClose={() => !adding && onClose()} size="lg" title={guest ? `Edit ${guest.firstName}` : 'New guest'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => save(false)} loading={busy} disabled={!f.firstName || !f.phone}>{guest ? 'Save changes' : 'Create guest'}</Button></>}>
       {dups && <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm" role="alert"><p className="font-semibold text-amber-900">This looks like a returning guest</p>
         <ul className="mt-1 space-y-1">{dups.map((d) => <li key={d.id}><Link className="font-semibold text-brand-700 underline" to={`/guests/${d.id}`} onClick={onClose}>{d.name}</Link> <span className="text-slate-500">· {d.guestId} · {d.phone}</span></li>)}</ul>
         <div className="mt-3 flex gap-2"><Button size="sm" variant="secondary" onClick={() => save(true)}>Create anyway</Button></div></div>}
@@ -39,7 +57,14 @@ export default function GuestForm({ guest, onClose, onSaved }) {
         <Field label="Phone" required error={errs.phone}><Input inputMode="tel" value={f.phone} onChange={set('phone')} error={errs.phone} /></Field>
         <Field label="Email" error={errs.email}><Input type="email" value={f.email} onChange={set('email')} error={errs.email} /></Field>
         <Field label="Address" className="sm:col-span-2"><Input value={f.address} onChange={set('address')} /></Field>
-        <Field label="Company (corporate profile)"><Input value={f.corpName} onChange={set('corpName')} /></Field><Field label="Designation"><Input value={f.corpDesig} onChange={set('corpDesig')} /></Field>
+        <Field label="Company (corporate account)" error={companies.error && 'Could not load the company list'} hint={canAddCompany ? undefined : 'Not listed? Ask your Front Office Manager to add it.'}>
+          <Select value={f.corpName} onChange={pickCompany}>
+            <option value="">No company</option>
+            {f.corpName && !list.some((c) => c.name === f.corpName) && <option value={f.corpName}>{f.corpName}{companies.data ? ' (not in corporate module)' : ''}</option>}
+            {list.map((c) => <option key={c._id} value={c.name}>{c.name}{c.status === 'On Hold' ? ' (on hold)' : ''}</option>)}
+            {canAddCompany && <option value={ADD_NEW}>+ Add new company…</option>}
+          </Select>
+        </Field><Field label="Designation"><Input value={f.corpDesig} onChange={set('corpDesig')} /></Field>
         <Field label="Travel agent (agent profile)" className="sm:col-span-2"><Input value={f.agentName} onChange={set('agentName')} /></Field>
         <Field label="Preferences" hint="Comma separated, e.g. Ground floor, Extra pillows" className="sm:col-span-2"><Input value={f.preferences} onChange={set('preferences')} /></Field>
         <div className="space-y-3 sm:col-span-2"><div className="flex flex-wrap gap-x-8 gap-y-3"><Switch checked={f.vip} onChange={(v) => setF({ ...f, vip: v })} label="VIP" /><Switch checked={f.marketingConsent} onChange={(v) => setF({ ...f, marketingConsent: v })} label="Marketing consent" /></div>
@@ -49,5 +74,6 @@ export default function GuestForm({ guest, onClose, onSaved }) {
       </div>
       {errs._ && !dups && <p className="mt-3 text-sm text-red-600" role="alert">{errs._}</p>}
     </Modal>
-  );
+    {adding && <NewCompany onClose={() => setAdding(false)} onCreated={(c) => { setAdding(false); setF((s) => ({ ...s, corpName: c.name })); companies.reload(); }} />}
+  </>);
 }

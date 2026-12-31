@@ -133,6 +133,12 @@ async function runMigrations({ log = () => {} } = {}) {
       if (add.length) { existing.permissions = [...existing.permissions, ...add]; await existing.save(); report.rolePermissionGrants += add.length; }
     });
   }
+  // Front Office Manager: see the corporate module and add / edit corporate accounts. One-time and additive, so a later removal in Settings -> Roles sticks.
+  if (await Role.exists({ key: 'front_office_manager' })) {
+    await once('fom-corporate-accounts', 'Front Office Manager can view and manage corporate accounts', async () => {
+      await Role.updateOne({ key: 'front_office_manager' }, { $addToSet: { permissions: { $each: ['sales.view', 'sales.bookings.view', 'sales.account.manage', 'sales.reports'] } } });
+    });
+  }
   await once('phase14-laundry-stock-department', 'Add the Laundry stock department to an already-configured inventory department list (linen is moved through the Phase 4 engine)', async () => {
     const p = await Property.findOne(); const inv = p?.settings?.inventory; if (!p || !inv?.stockDepartments || inv.stockDepartments.includes('Laundry')) return;
     p.set('settings.inventory', { ...inv, stockDepartments: [...inv.stockDepartments, 'Laundry'] }); p.markModified('settings'); await p.save();

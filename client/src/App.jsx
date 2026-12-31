@@ -16,6 +16,7 @@ import ReservationDetail from './pages/ReservationDetail';
 import Guests from './pages/Guests';
 import GuestProfile from './pages/GuestProfile';
 import CheckInOut from './pages/CheckInOut';
+import WalkInCheckIn from './pages/WalkInCheckIn';
 import { Bills, BillDetail } from './pages/Bills';
 import Complaints from './pages/Complaints';
 import Approvals from './pages/Approvals';
@@ -195,6 +196,7 @@ export default function App() {
             <Route path="guests" element={<Guard perm={['guests.view']}><Guests /></Guard>} />
             <Route path="guests/:id" element={<Guard perm={['guests.view']}><GuestProfile /></Guard>} />
             <Route path="check-in" element={<Guard perm={['reservations.checkin']}><CheckInOut mode="in" /></Guard>} />
+            <Route path="check-in/walk-in" element={<Guard perm={['reservations.checkin']}><Guard perm={['reservations.create']}><WalkInCheckIn /></Guard></Guard>} />
             <Route path="check-out" element={<Guard perm={['reservations.checkout']}><CheckInOut mode="out" /></Guard>} />
             <Route path="bills" element={<Guard perm={['bills.view']}><Bills /></Guard>} />
             <Route path="bills/:id" element={<Guard perm={['bills.view']}><BillDetail /></Guard>} />

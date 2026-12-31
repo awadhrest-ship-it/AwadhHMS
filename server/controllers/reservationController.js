@@ -55,6 +55,15 @@ exports.priceChange = wrap(async (req, res) => {
   const ar = await svc.requestRateOverride(req, req.params.id, nightlyRate, reason);
   res.status(202).json({ success: true, approvalRequired: true, data: ar, message: 'Price change submitted for approval' });
 });
+exports.walkIn = wrap(async (req, res) => {
+  const b = parse(z.object({
+    guest: z.string().length(24), room: z.string().length(24), checkOut: z.string(), adults: z.number().int().min(1), children: z.number().int().min(0).optional(),
+    extraBed: z.boolean().optional(), ratePlan: z.string().length(24).nullish(), specialRequests: z.string().optional(),
+    advanceAmount: z.number().min(0).optional(), advanceMethod: z.string().optional(),
+    idVerified: z.boolean(), checkedInAt: z.string().datetime({ offset: true }).optional(), document: z.object({ type: z.string(), number: z.string().optional() }).optional(),
+  }), req.body);
+  res.status(201).json({ success: true, data: await svc.walkIn(req, { ...b, ratePlan: b.ratePlan || undefined }), message: 'Guest checked in' });
+});
 exports.checkIn = wrap(async (req, res) => {
   const b = parse(z.object({ room: z.string().length(24).optional(), idVerified: z.boolean(), checkedInAt: z.string().datetime({ offset: true }).optional(), allowCategoryChange: z.boolean().optional(), document: z.object({ type: z.string(), number: z.string().optional(), fileName: z.string().optional() }).optional() }), req.body);
   res.json({ success: true, data: await svc.checkIn(req, req.params.id, b), message: 'Guest checked in' });
