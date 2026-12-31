@@ -21,6 +21,7 @@ const schema = new Schema({
   totalPaid: { type: Number, default: 0 },
   outstanding: { type: Number, default: 0 },
   status: { type: String, enum: ['Open', 'Settled', 'Closed'], default: 'Open' },
+  billDetails: Schema.Types.Mixed,            // edits made to the printed bill (see services/billData.js); charges are unaffected
   kind: { type: String, index: true },        // Phase 14: undefined = a normal stay folio; 'banquet' | 'service' = a standalone Phase 3 folio for a banquet booking / non-stay service charge (no reservation)
   department: String, label: String,          // Phase 14: owning department / what the standalone folio is for
 }, { timestamps: true });

@@ -3,9 +3,10 @@ const { Folio, Payment, Property, Guest, Reservation } = require('../models');
 const { audit } = require('../services/audit');
 const { refreshPaymentStatus } = require('../services/reservations');
 const { wrap, parse } = require('../utils/wrap');
-const { notFound, bad } = require('../utils/ApiError');
+const { notFound, bad, forbidden } = require('../utils/ApiError');
 const adjust = require('../services/folioAdjust');
 const { invoice } = require('../services/invoicePdf');
+const { billData, merged, sameLines, FIELD_KEYS } = require('../services/billData');
 
 const pop = [{ path: 'guest', select: 'guestId firstName lastName phone' }, { path: 'room', select: 'roomNumber' }, { path: 'reservation', select: 'reservationNumber checkIn checkOut status totalAmount' }];
 
@@ -45,8 +46,36 @@ const why = z.string().trim().min(3, 'Give a reason').max(200);
 
 exports.invoice = wrap(async (req, res) => {
   ids(req);
-  const out = await invoice(req.params.id); if (!out) throw notFound('Bill not found');
+  const out = await invoice(req.params.id, req.user); if (!out) throw notFound('Bill not found');
   res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${out.filename}"`, 'Cache-Control': 'private, no-store' }).send(out.buffer);
+});
+const amount = z.number().finite().min(-100000000).max(100000000);
+const percent = z.number().min(0).max(100);
+const billLine = z.object({ date: z.string().max(20), particulars: z.string().max(200), pax: z.union([z.number().int().min(0).max(999), z.literal('')]), rate: amount, hsn: z.string().max(12), gross: amount, cgstRate: percent, cgst: amount, sgstRate: percent, sgst: amount });
+const billBody = z.object({ fields: z.object(Object.fromEntries(FIELD_KEYS.map((k) => [k, z.string().trim().max(200).optional()]))), lines: z.array(billLine).max(200).nullable() });
+const billView = (d) => ({ ...merged(d), final: d.final, billed: d.billed, defaults: d.defaults });
+
+/** The auto-filled and edited values of the printed bill. */
+exports.billDetails = wrap(async (req, res) => {
+  ids(req);
+  const d = await billData(req.params.id, req.user); if (!d) throw notFound('Bill not found');
+  res.json({ success: true, data: billView(d) });
+});
+/** Saves only what differs from the auto-filled values, so everything else keeps following the booking. */
+exports.saveBillDetails = wrap(async (req, res) => {
+  ids(req);
+  const b = parse(billBody, req.body);
+  const d = await billData(req.params.id, req.user); if (!d) throw notFound('Bill not found');
+  const fields = Object.fromEntries(Object.entries(b.fields).filter(([k, v]) => v !== undefined && v !== String(d.defaults.fields[k] ?? '')));
+  const lines = b.lines && !sameLines(b.lines, d.defaults.lines) ? b.lines : null;
+  const before = d.folio.billDetails || {};
+  const current = merged(d);
+  // Changing what the printed lines say (or putting them back) needs the bill-edit permission.
+  if (!sameLines(lines || d.defaults.lines, current.lines) && !req.permissions.has('bills.edit')) throw forbidden('Missing permission: bills.edit');
+  const billDetails = { fields, lines, signature: lines ? d.signature : undefined };
+  await Folio.updateOne({ _id: d.folio._id }, { $set: { billDetails } });
+  await audit(req, { action: 'update', module: 'Billing', entity: 'Folio', entityId: d.folio._id, entityLabel: `${d.folio.folioNumber} printed bill details`, oldValue: before, newValue: billDetails });
+  res.json({ success: true, data: billView({ ...d, folio: { ...d.folio, billDetails } }) });
 });
 const saveDiscount = wrap(async (req, res) => {
   ids(req);

@@ -99,6 +99,8 @@ router.get('/bills', rp('bills.view'), bills.list);
 router.get('/bills/:id', rp('bills.view'), bills.get);
 router.post('/bills/:id/payment', rp('bills.payment'), bills.addPayment);
 router.get('/bills/:id/invoice', rp('bills.view'), bills.invoice);
+router.get('/bills/:id/invoice-details', rp('bills.view'), bills.billDetails);
+router.put('/bills/:id/invoice-details', rp('bills.payment', 'bills.edit'), bills.saveBillDetails);
 router.post('/bills/:id/discounts', rp('bills.edit'), bills.addDiscount);
 router.put('/bills/:id/discounts/:chargeId', rp('bills.edit'), bills.editDiscount);
 router.delete('/bills/:id/discounts/:chargeId', rp('bills.edit'), bills.removeDiscount);

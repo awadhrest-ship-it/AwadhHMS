@@ -6,6 +6,7 @@ const schema = new Schema({
   phone: { type: String, required: true, trim: true, index: true },
   email: { type: String, lowercase: true, trim: true },
   address: String,
+  title: String, city: String, nationality: String, gstin: String, // printed on the guest bill
   corporate: { name: String, designation: String, contactNote: String },
   travelAgent: { name: String, contactNote: String },
   preferences: [String],

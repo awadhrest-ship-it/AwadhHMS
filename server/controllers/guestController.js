@@ -7,6 +7,7 @@ const { notFound, conflict } = require('../utils/ApiError');
 const guestSchema = z.object({
   firstName: z.string().min(1), lastName: z.string().optional(), phone: z.string().min(7, 'Enter a valid phone number'),
   email: z.string().email().optional().or(z.literal('')), address: z.string().optional(),
+  title: z.string().max(10).optional(), city: z.string().max(60).optional(), nationality: z.string().max(40).optional(), gstin: z.string().max(20).optional(),
   corporate: z.object({ name: z.string().optional(), designation: z.string().optional(), contactNote: z.string().optional() }).optional(),
   travelAgent: z.object({ name: z.string().optional(), contactNote: z.string().optional() }).optional(),
   preferences: z.array(z.string()).optional(),

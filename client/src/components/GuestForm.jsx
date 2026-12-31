@@ -26,6 +26,7 @@ export default function GuestForm({ guest, onClose, onSaved }) {
   const companies = useGet('/guests/companies'); const [adding, setAdding] = useState(false);
   const [f, setF] = useState({
     firstName: guest?.firstName || '', lastName: guest?.lastName || '', phone: guest?.phone || '', email: guest?.email || '', address: guest?.address || '',
+    title: guest?.title || '', city: guest?.city || '', nationality: guest?.nationality || 'India', gstin: guest?.gstin || '',
     corpName: guest?.corporate?.name || '', corpDesig: guest?.corporate?.designation || '', agentName: guest?.travelAgent?.name || '',
     preferences: (guest?.preferences || []).join(', '), vip: !!guest?.vip, blacklist: !!guest?.blacklist, blacklistReason: guest?.blacklistReason || '',
     marketingConsent: !!guest?.marketingConsent, whatsapp: !!guest?.communicationPreferences?.whatsapp, sms: !!guest?.communicationPreferences?.sms, emailPref: !!guest?.communicationPreferences?.email, notes: guest?.notes || '',
@@ -35,6 +36,7 @@ export default function GuestForm({ guest, onClose, onSaved }) {
   const save = async (force) => {
     setErrs({}); setDups(null);
     const body = { firstName: f.firstName.trim(), lastName: f.lastName.trim(), phone: f.phone.trim(), email: f.email.trim(), address: f.address,
+      title: f.title, city: f.city.trim(), nationality: f.nationality.trim(), gstin: f.gstin.trim().toUpperCase(),
       // Editing a guest who had a company: always send it, so choosing "No company" really clears it.
       corporate: f.corpName || f.corpDesig || guest?.corporate?.name || guest?.corporate?.designation ? { name: f.corpName, designation: f.corpDesig, contactNote: guest?.corporate?.contactNote || undefined } : undefined, travelAgent: f.agentName ? { name: f.agentName } : undefined,
       preferences: f.preferences.split(',').map((x) => x.trim()).filter(Boolean), vip: f.vip, blacklist: f.blacklist, blacklistReason: f.blacklist ? f.blacklistReason : '',
@@ -52,11 +54,13 @@ export default function GuestForm({ guest, onClose, onSaved }) {
         <ul className="mt-1 space-y-1">{dups.map((d) => <li key={d.id}><Link className="font-semibold text-brand-700 underline" to={`/guests/${d.id}`} onClick={onClose}>{d.name}</Link> <span className="text-slate-500">· {d.guestId} · {d.phone}</span></li>)}</ul>
         <div className="mt-3 flex gap-2"><Button size="sm" variant="secondary" onClick={() => save(true)}>Create anyway</Button></div></div>}
       <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Title"><Select value={f.title} onChange={set('title')}><option value="">None</option>{['Mr.', 'Mrs.', 'Ms.', 'Dr.'].map((t) => <option key={t}>{t}</option>)}</Select></Field><Field label="Nationality"><Input value={f.nationality} onChange={set('nationality')} /></Field>
         <Field label="First name" required error={errs.firstName}><Input value={f.firstName} onChange={set('firstName')} error={errs.firstName} autoFocus /></Field>
         <Field label="Last name"><Input value={f.lastName} onChange={set('lastName')} /></Field>
         <Field label="Phone" required error={errs.phone}><Input inputMode="tel" value={f.phone} onChange={set('phone')} error={errs.phone} /></Field>
         <Field label="Email" error={errs.email}><Input type="email" value={f.email} onChange={set('email')} error={errs.email} /></Field>
         <Field label="Address" className="sm:col-span-2"><Input value={f.address} onChange={set('address')} /></Field>
+        <Field label="City"><Input value={f.city} onChange={set('city')} /></Field><Field label="GSTIN" error={errs.gstin}><Input value={f.gstin} maxLength={20} onChange={set('gstin')} /></Field>
         <Field label="Company (corporate account)" error={companies.error && 'Could not load the company list'} hint={canAddCompany ? undefined : 'Not listed? Ask your Front Office Manager to add it.'}>
           <Select value={f.corpName} onChange={pickCompany}>
             <option value="">No company</option>
