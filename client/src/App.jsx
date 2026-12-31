@@ -13,6 +13,7 @@ import Rooms from './pages/Rooms';
 import Reservations from './pages/Reservations';
 import ReservationNew from './pages/ReservationNew';
 import ReservationDetail from './pages/ReservationDetail';
+import FormIIIPage from './pages/FormIIIPage';
 import Guests from './pages/Guests';
 import GuestProfile from './pages/GuestProfile';
 import CheckInOut from './pages/CheckInOut';
@@ -193,6 +194,7 @@ export default function App() {
             <Route path="reservations" element={<Guard perm={['reservations.view']}><Reservations /></Guard>} />
             <Route path="reservations/new" element={<Guard perm={['reservations.create']}><ReservationNew /></Guard>} />
             <Route path="reservations/:id" element={<Guard perm={['reservations.view']}><ReservationDetail /></Guard>} />
+            <Route path="reservations/:id/form-iii" element={<Guard perm={['reservations.view']}><FormIIIPage /></Guard>} />
             <Route path="guests" element={<Guard perm={['guests.view']}><Guests /></Guard>} />
             <Route path="guests/:id" element={<Guard perm={['guests.view']}><GuestProfile /></Guard>} />
             <Route path="check-in" element={<Guard perm={['reservations.checkin']}><CheckInOut mode="in" /></Guard>} />

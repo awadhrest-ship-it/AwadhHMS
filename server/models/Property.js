@@ -19,6 +19,7 @@ module.exports = model('Property', new Schema({
     repeatGuestMatch: { type: [String], default: ['phone'] },
     complaintCategories: { type: [String], default: ['Room', 'Housekeeping', 'Food & Beverage', 'Staff', 'Billing', 'Noise', 'Maintenance', 'Other'] }, // TBC Q18
     approvalRules: { type: Schema.Types.Mixed, default: DEFAULT_APPROVAL_RULES }, // thresholds TBC Q41
+    formIII: Schema.Types.Mixed, // hotel details printed on every foreign guest registration (Form III)
     // Module configuration blobs. These MUST be declared: Mongoose strict mode silently drops undeclared paths, which meant
     // inventory/housekeeping settings were never persisted before Phase 6 (regression test: phase6 "module settings persist").
     inventory: Schema.Types.Mixed, phase14: Schema.Types.Mixed, housekeeping: Schema.Types.Mixed, restaurant: Schema.Types.Mixed, kitchen: Schema.Types.Mixed, bar: Schema.Types.Mixed, purchase: Schema.Types.Mixed, maintenance: Schema.Types.Mixed, staff: Schema.Types.Mixed, finance: Schema.Types.Mixed, nightAudit: Schema.Types.Mixed,

@@ -16,6 +16,7 @@ exports.updateProperty = wrap(async (req, res) => {
       taxRatePercent: z.number().min(0).max(100).optional(), paymentMethods: z.array(z.string()).optional(),
       bookingSources: z.array(z.string()).optional(), identityDocumentTypes: z.array(z.string()).optional(),
       repeatGuestMatch: z.array(z.enum(['phone', 'email', 'name', 'document'])).optional(),
+      formIII: z.object(Object.fromEntries(require('../services/formIII').HOTEL_KEYS.map((k) => [k, z.string().trim().max(300).optional()]))).optional(),
       complaintCategories: z.array(z.string()).optional(), checkInTime: z.string().optional(), checkOutTime: z.string().optional(),
       approvalRules: z.record(z.object({ required: z.boolean(), approverRoles: z.array(z.string()), thresholds: z.array(z.object({ minAmount: z.number(), approverRoles: z.array(z.string()) })).optional() })).optional(),
     }).optional(),

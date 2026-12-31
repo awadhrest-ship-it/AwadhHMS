@@ -7,6 +7,7 @@ import { toast } from '../store/toast';
 import { Async, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Switch, Table, TBC, cx } from '../components/ui';
 import { Modal } from '../components/feedback';
 import { DEPARTMENTS } from '../utils/constants';
+import { FormIIIHotelCard } from '../components/formIII';
 import { fmtDateTime, money } from '../utils/format';
 
 /* ---------------- Users ---------------- */
@@ -74,6 +75,7 @@ export function PropertyPage() {
         <ListEditor label="Payment methods" value={f.paymentMethods} onChange={(v) => setF({ ...f, paymentMethods: v })} /><ListEditor label="Booking sources" value={f.bookingSources} onChange={(v) => setF({ ...f, bookingSources: v })} /><ListEditor label="Identity document types" value={f.identityDocumentTypes} onChange={(v) => setF({ ...f, identityDocumentTypes: v })} /><ListEditor label="Complaint categories" value={f.complaintCategories} onChange={(v) => setF({ ...f, complaintCategories: v })} />
         <Field label="Repeat-guest matching" hint="How a returning guest is recognised"><div className="flex flex-wrap gap-3">{['phone', 'email', 'name', 'document'].map((m) => <label key={m} className="flex items-center gap-1.5 text-sm"><input type="checkbox" disabled={!edit} checked={f.repeatGuestMatch.includes(m)} onChange={() => setF({ ...f, repeatGuestMatch: f.repeatGuestMatch.includes(m) ? f.repeatGuestMatch.filter((x) => x !== m) : [...f.repeatGuestMatch, m] })} />{m}</label>)}</div></Field></div></Card>
     </div>
+    <FormIIIHotelCard />
     <Card className="mt-4" title="Approval rules" badge={<TBC>Thresholds TBC</TBC>} pad={false}>
       <div className="scroll-thin overflow-x-auto"><table className="min-w-full"><thead><tr><th className="th">Action</th><th className="th">Needs approval</th><th className="th">Approver roles</th><th className="th">Value threshold</th></tr></thead><tbody className="divide-y divide-slate-100">
         {Object.entries(f.approvalRules).map(([t, r]) => <tr key={t}><td className="td font-semibold">{t}</td><td className="td"><Switch checked={r.required} disabled={!edit} onChange={(v) => rule(t, { required: v })} /></td>

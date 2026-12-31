@@ -7,6 +7,7 @@ const rooms = require('../controllers/roomController');
 const rates = require('../controllers/rateController');
 const guests = require('../controllers/guestController');
 const reservations = require('../controllers/reservationController');
+const formIII = require('../controllers/formIIIController');
 const bills = require('../controllers/billController');
 const complaints = require('../controllers/complaintController');
 const approvals = require('../controllers/approvalController');
@@ -89,6 +90,13 @@ router.get('/reservations', rp('reservations.view'), reservations.list);
 router.post('/reservations', rp('reservations.create'), reservations.create);
 router.post('/reservations/walk-in', rp('reservations.checkin'), rp('reservations.create'), reservations.walkIn); // needs BOTH rights
 router.get('/reservations/:id', rp('reservations.view'), reservations.get);
+// Foreign guest registration (Form III, earlier Form C)
+router.get('/form-iii/hotel', rp('property.edit', 'property.view', 'reservations.view'), formIII.hotel);
+router.get('/form-iii/prefill', rp('reservations.create'), formIII.prefill);
+router.get('/reservations/:id/form-iii', rp('reservations.view'), formIII.get);
+router.put('/reservations/:id/form-iii', rp('reservations.create', 'reservations.edit', 'reservations.checkin', 'reservations.checkout'), formIII.save);
+router.get('/reservations/:id/form-iii/files/:slot', rp('reservations.view'), formIII.file);
+router.post('/reservations/:id/form-iii/files/:slot', rp('reservations.create', 'reservations.edit', 'reservations.checkin'), formIII.upload);
 router.put('/reservations/:id', rp('reservations.edit'), reservations.update);
 router.post('/reservations/:id/cancel', rp('reservations.cancel'), reservations.cancel);
 router.post('/reservations/:id/price-change', rp('reservations.edit'), reservations.priceChange);

@@ -7,6 +7,7 @@ import { useAuth } from '../store/auth';
 import { toast } from '../store/toast';
 import { Async, Badge, Button, Card, Field, Input, Select, Table, TBC } from '../components/ui';
 import { ConfirmDialog, Modal } from '../components/feedback';
+import { isForeign } from '../components/formIII';
 import { PAY_TONE, RES_TONE } from '../utils/constants';
 import { fmtDateTime, fmtHotelDate, fmtShort, fullName, money, toISO } from '../utils/format';
 
@@ -32,6 +33,20 @@ function PriceModal({ r, onClose, onSaved }) {
     <p className="mb-3 text-sm text-slate-600">Current rate is {money(r.nightlyRate)} per night. The new rate applies only after the General Manager or Owner approves.</p>
     <Field label="New nightly rate (₹)" required><Input type="number" min="0" value={rate} onChange={(e) => setRate(e.target.value)} /></Field>
     <Field label="Reason" className="mt-3" required><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>{err && <p className="mt-3 text-sm text-red-600" role="alert">{err}</p>}</Modal>;
+}
+
+/** Shown for foreign guests (and any booking that already has a form). */
+function FormIIICard({ r }) {
+  const st = useGet(`/reservations/${r._id}/form-iii`); const v = st.data;
+  if (!isForeign(r.guest?.nationality) && !v?.exists) return null;
+  const report = (label, d, waiting) => {
+    const late = !d?.done && d?.due && new Date(d.due) < new Date();
+    return <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{label}</span>{d?.done ? <Badge tone="green">Submitted</Badge> : d?.due ? <Badge tone={late ? 'red' : 'amber'}>{late ? 'Overdue' : 'Due'} · {fmtDateTime(d.due)}</Badge> : <Badge>{waiting}</Badge>}</div>;
+  };
+  return <Card className="mt-4" title="Foreign guest – Form III (earlier Form C)">
+    {v && <div className="mb-3 space-y-2 text-sm">{report('Arrival report', v.deadlines.arrival, 'Due 24 hours after check-in')}{report('Departure report', v.deadlines.departure, 'Due 24 hours after check-out')}</div>}
+    <Link to={`/reservations/${r._id}/form-iii`} className="btn btn-secondary">{v?.exists ? 'Open form' : 'Fill form'}</Link>
+  </Card>;
 }
 
 export default function ReservationDetail() {
@@ -66,6 +81,7 @@ export default function ReservationDetail() {
         <Card title="Charges"><dl className="space-y-2 text-sm"><div className="flex justify-between"><dt>{r.numberOfNights} × {money(r.nightlyRate)}</dt><dd>{money(r.nightlyRate * r.numberOfNights)}</dd></div>{r.extraBedAmount > 0 && <div className="flex justify-between"><dt>Extra bed</dt><dd>{money(r.extraBedAmount)}</dd></div>}<div className="flex justify-between"><dt>Taxes <TBC /></dt><dd>{money(r.taxAmount)}</dd></div><div className="flex justify-between border-t pt-2 text-base font-extrabold"><dt>Total</dt><dd>{money(r.totalAmount)}</dd></div>
           {r.folio && <><div className="flex justify-between text-green-700"><dt>Paid</dt><dd>{money(r.folio.totalPaid)}</dd></div></>}</dl></Card>
       </div>
+      {r.status !== 'Cancelled' && <FormIIICard r={r} />}
       {dlg === 'edit' && <EditModal r={r} onClose={() => setDlg(null)} onSaved={() => { setDlg(null); st.reload(); }} />}
       {dlg === 'price' && <PriceModal r={r} onClose={() => setDlg(null)} onSaved={() => { setDlg(null); st.reload(); }} />}
       {dlg === 'cancel' && <ConfirmDialog open onClose={() => setDlg(null)} danger reason reasonLabel="Cancellation reason" title="Request cancellation" message="Cancellations need approval from the General Manager or Owner. The booking stays active until it is approved." confirmLabel="Submit for approval" busy={busy} error={err} onConfirm={cancel} />}

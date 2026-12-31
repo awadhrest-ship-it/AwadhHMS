@@ -10,7 +10,7 @@ const { toDate, today, fmt } = require('../utils/dates');
 const { bad, conflict, notFound } = require('../utils/ApiError');
 
 const populate = [
-  { path: 'guest', select: 'guestId firstName lastName phone email vip blacklist outstandingBalance marketingConsent' },
+  { path: 'guest', select: 'guestId firstName lastName phone email nationality vip blacklist outstandingBalance marketingConsent' },
   { path: 'room', select: 'roomNumber floor status category', populate: { path: 'category', select: 'name' } },
   { path: 'roomCategory', select: 'name basePrice extraBedCharge' },
   { path: 'ratePlan', select: 'name type' },
