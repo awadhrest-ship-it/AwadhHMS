@@ -4,14 +4,28 @@ const { User, Role } = require('../models');
 const { DEPARTMENTS, ALL } = require('../config/permissions');
 const { audit } = require('../services/audit');
 const { wrap, parse } = require('../utils/wrap');
-const { bad, notFound } = require('../utils/ApiError');
+const { bad, notFound, conflict } = require('../utils/ApiError');
+const { phoneKey, usersWithPhone } = require('../utils/phone');
 
 const userBase = z.object({
-  name: z.string().min(2), email: z.string().email(), phone: z.string().optional(),
+  name: z.string().min(2), email: z.string().email(), phone: z.string().trim().max(30).optional(),
   role: z.string().length(24), department: z.enum(DEPARTMENTS), active: z.boolean().optional(),
   kitchenStations: z.array(z.enum(['Main kitchen', 'Indian', 'Chinese', 'Tandoor'])).max(4).optional(),   // Phase 7: stations this kitchen user works
 });
-exports.listUsers = wrap(async (_req, res) => res.json({ success: true, data: await User.find().populate('role', 'name key').sort({ name: 1 }) }));
+// A phone number can be used to sign in, so it must be a real number and belong to only one active login.
+async function assertPhoneUsable(phone, exceptId) {
+  if (!phoneKey(phone)) throw bad('Validation failed', [{ field: 'phone', message: 'Enter one valid phone number (at least 10 digits)' }]);
+  const [other] = await usersWithPhone(User, phone, exceptId);
+  if (other) { const message = `This phone number is already used by ${other.name}`; throw conflict(message, [{ field: 'phone', message }]); }
+}
+exports.listUsers = wrap(async (_req, res) => {
+  const users = await User.find().populate('role', 'name key').sort({ name: 1 });
+  const holders = {};
+  for (const u of users) { const k = u.active && phoneKey(u.phone); if (k) holders[k] = (holders[k] || 0) + 1; }
+  // phoneIssue: why a saved number cannot be used to sign in, so the admin can see which existing users need fixing
+  res.json({ success: true, data: users.map((u) => { const k = phoneKey(u.phone);
+    return { ...u.toJSON(), phoneIssue: !u.phone ? null : !k ? 'invalid' : holders[k] > 1 ? 'shared' : null }; }) });
+});
 exports.getUser = wrap(async (req, res) => {
   const u = await User.findById(req.params.id).populate('role', 'name key'); if (!u) throw notFound('User not found');
   res.json({ success: true, data: u });
@@ -19,6 +33,7 @@ exports.getUser = wrap(async (req, res) => {
 exports.createUser = wrap(async (req, res) => {
   const b = parse(userBase.extend({ password: z.string().min(8, 'Password must be at least 8 characters') }), req.body);
   if (!(await Role.exists({ _id: b.role }))) throw bad('Role not found');
+  if (b.phone) await assertPhoneUsable(b.phone);
   const user = await User.create({ ...b, password: await bcrypt.hash(b.password, 10) });
   await audit(req, { action: 'create', module: 'Users', entity: 'User', entityId: user._id, entityLabel: user.email, newValue: user });
   res.status(201).json({ success: true, data: user });
@@ -29,6 +44,11 @@ exports.updateUser = wrap(async (req, res) => {
   const before = user.toObject();
   if (b.password) b.password = await bcrypt.hash(b.password, 10);
   if (String(user._id) === String(req.user._id) && b.active === false) throw bad('You cannot deactivate your own account');
+  // Only check when the number changes or a login is re-enabled, so an old badly-formatted number never blocks other edits.
+  const phone = b.phone ?? user.phone;
+  const changed = b.phone !== undefined && b.phone !== (user.phone || '').trim();
+  const reactivated = b.active === true && !user.active;
+  if (phone && (b.active ?? user.active) && (changed || (reactivated && phoneKey(phone)))) await assertPhoneUsable(phone, user._id);
   Object.assign(user, b); await user.save();
   await audit(req, { action: 'update', module: 'Users', entity: 'User', entityId: user._id, entityLabel: user.email, oldValue: before, newValue: user });
   res.json({ success: true, data: user });

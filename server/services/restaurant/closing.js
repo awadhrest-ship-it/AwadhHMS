@@ -9,15 +9,17 @@
  *   Posted to rooms  = room-service charges posted to guest folios - NOT cash, shown separately
  *   Outstanding      = unpaid balance of that day's finalised bills (not room-service, which is on the folio)
  *   Cancelled/voided = shown separately, never counted as sales
- * Blockers must be fixed; "acknowledge" exceptions may be carried forward if the manager explicitly acknowledges them.
+ * Manual closing: blockers must be fixed; "acknowledge" exceptions may be carried forward if the manager explicitly acknowledges them.
+ * Automatic closing: a day still open at 1:00 AM IST the next morning is closed by the system. It cannot wait for anyone, so blockers do not stop
+ * it; every unresolved item is stored on the record and flagged to the managers.
  */
-const { RestaurantOrder, RestaurantBill, RestaurantPayment, RestaurantClosing, ApprovalRequest } = require('../../models');
+const { RestaurantOrder, RestaurantBill, RestaurantPayment, RestaurantClosing, ApprovalRequest, Migration } = require('../../models');
 const { restaurantSettings } = require('../settings');
 const { audit } = require('../audit');
 const { notify } = require('../notify');
 const events = require('../events');
 const { toMinor, fromMinor } = require('./money');
-const { todayStr } = require('../../utils/dates');
+const { todayStr, toDate, addDays, fmt, DAY } = require('../../utils/dates');
 const { bad, conflict } = require('../../utils/ApiError');
 
 const TYPES = RestaurantOrder.TYPES; const sum = (a, f) => a.reduce((s, x) => s + f(x), 0); const rup = fromMinor;
@@ -100,8 +102,52 @@ async function close(req, b) {
   await notify({ type: 'restaurant_closing', title: `Restaurant closed for ${b.businessDate}`, message: `Sales ${p.totals.sales.total}, collected ${p.totals.collected.total}${needAck.length ? ', ' + needAck.length + ' exception(s) carried forward' : ''}`, link: '/restaurant/closing', severity: needAck.length ? 'warning' : 'info', permission: 'dashboard.owner' });
   return { closing, replayed: false };
 }
+/* ---------------------------------------------------------------- automatic closing */
+const AUTO_HOUR_IST = 1;                                        // the day D closes at 01:00 IST on D+1
+const AUTO_NAME = 'Automatic closing (1 AM)';
+const CATCH_UP_DAYS = 31;
+
+async function autoCloseDay(businessDate) {
+  const p = await preview(businessDate);
+  if (p.closed) return null;
+  const unresolved = p.exceptions.filter((e) => e.severity !== 'info');
+  let closing;
+  try {
+    closing = await RestaurantClosing.create({ businessDate, idempotencyKey: `auto:${businessDate}`, auto: true, totals: p.totals, exceptions: p.exceptions, acknowledged: [], references: p.references, closedByName: AUTO_NAME });
+  } catch (e) { if (e.code === 11000) return null; throw e; }    // closed by a manager (or another server) in the meantime
+  await audit({ user: { name: AUTO_NAME } }, { action: 'create', module: 'Restaurant Closing', entity: 'RestaurantClosing', entityId: closing._id, entityLabel: `Restaurant closed ${businessDate}`, newValue: { sales: p.totals.sales, collected: p.totals.collected.total, outstanding: p.totals.outstanding, unresolved: unresolved.map((e) => e.code) } });
+  events.publish('restaurant.closing.completed', { businessDate, closingId: closing._id });
+  const message = `Sales ${p.totals.sales.total}, collected ${p.totals.collected.total}${unresolved.length ? '. Unresolved: ' + unresolved.map((e) => `${e.message} (${e.count})`).join('; ') : ''}`;
+  for (const permission of unresolved.length ? ['dashboard.owner', 'restaurant.close'] : ['dashboard.owner']) {
+    await notify({ type: 'restaurant_closing', title: `Restaurant closed automatically for ${businessDate}`, message, link: '/restaurant/closing', severity: unresolved.length ? 'warning' : 'info', permission, dedupeKey: `restaurant-autoclose:${businessDate}:${permission}` });
+  }
+  return closing;
+}
+
+/**
+ * Closes every day that is due and still open. Safe to run repeatedly; a server that was off or asleep at 1 AM catches up when it next runs.
+ * Days before the first time this ran are never touched, so older unclosed days stay as they are.
+ */
+async function autoCloseDue(now = new Date()) {
+  const key = 'restaurant-autoclose-start';
+  await Migration.updateOne({ key }, { $setOnInsert: { key, note: 'First day covered by automatic restaurant closing', appliedAt: now } }, { upsert: true });
+  const start = todayStr((await Migration.findOne({ key })).appliedAt);
+  const lastDue = toDate(todayStr(new Date(now.getTime() - AUTO_HOUR_IST * 3600000 - DAY)));
+  const closed = [];
+  for (let n = CATCH_UP_DAYS - 1; n >= 0; n -= 1) {
+    const date = fmt(addDays(lastDue, -n));
+    if (date < start || await RestaurantClosing.exists({ businessDate: date })) continue;
+    if (await autoCloseDay(date)) closed.push(date);
+  }
+  return closed;
+}
+function startAutoClose() {
+  const run = () => autoCloseDue().catch((e) => console.error('restaurant auto-close failed:', e.message));
+  run(); return setInterval(run, 60 * 1000).unref();
+}
+
 const list = () => RestaurantClosing.find().sort({ businessDate: -1 }).limit(60).select('-references');
 const get = async (date) => { const c = await RestaurantClosing.findOne({ businessDate: date }); if (!c) throw require('../../utils/ApiError').notFound('No closing record for that date'); return c; };
 /** Phase 13 (Night Audit) integration boundary: read-only status + snapshot for a business date. */
 const statusFor = async (date) => { const c = await RestaurantClosing.findOne({ businessDate: date }).select('-references'); return c ? { closed: true, businessDate: date, closedAt: c.closedAt, closedBy: c.closedByName, totals: c.totals } : { closed: false, businessDate: date }; };
-module.exports = { preview, close, list, get, statusFor };
+module.exports = { preview, close, list, get, statusFor, autoCloseDue, startAutoClose };

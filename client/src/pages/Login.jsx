@@ -22,7 +22,7 @@ export default function Login() {
           <p className="mb-8 text-lg font-extrabold tracking-[0.15em] text-brand-800 lg:hidden">AWADH PALACE</p>
           <h2 className="text-2xl font-bold text-slate-900">Sign in</h2><p className="mt-1 text-sm text-slate-500">Use your own staff account.</p>
           <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
-            <Field label="Email"><Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@awadhpalace.test" autoFocus required /></Field>
+            <Field label="Email or phone number"><Input type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@awadhpalace.test or 98765 43210" autoFocus required /></Field>
             <Field label="Password"><div className="relative"><Input type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="pr-10" required />
               <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'} className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400">{show ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></Field>
             {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{err}</p>}

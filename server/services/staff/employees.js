@@ -6,6 +6,7 @@ const { audit } = require('../audit');
 const { bad, notFound, forbidden, conflict } = require('../../utils/ApiError');
 const { escapeRegex } = require('../../utils/wrap');
 const C = require('./core');
+const { usersWithPhone } = require('../../utils/phone');
 
 const FIELDS = ['fullName', 'phone', 'email', 'address', 'dateOfBirth', 'gender', 'department', 'designation', 'role', 'dateOfJoining', 'employmentType', 'emergencyContact', 'biometricIds', 'notes'];
 const toDay = (v) => (v ? new Date(`${String(v).slice(0, 10)}T00:00:00.000Z`) : undefined);
@@ -57,7 +58,8 @@ async function get(req, id) {
 async function createLogin(req, emp, { email, password, role }) {
   if (!C.has(req, 'users.create')) throw forbidden('Creating a login needs the "Create users" permission');
   const r = await assertRoleGrant(req, role);
-  const user = await User.create({ name: emp.fullName, email, phone: emp.phone, password: await bcrypt.hash(password, 10), role: r._id, department: emp.department });
+  const taken = (await usersWithPhone(User, emp.phone)).length > 0;    // never give two logins one number: it would switch off phone sign-in for both
+  const user = await User.create({ name: emp.fullName, email, phone: taken ? undefined : emp.phone, password: await bcrypt.hash(password, 10), role: r._id, department: emp.department });
   await audit(req, { action: 'create', module: 'Users', entity: 'User', entityId: user._id, entityLabel: user.email, newValue: user, note: `Created from employee ${emp.employeeCode}` });
   return user;
 }

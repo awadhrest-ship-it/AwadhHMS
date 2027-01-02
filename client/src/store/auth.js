@@ -9,9 +9,10 @@ export const useAuth = create((set, get) => ({
     try { const { data } = await api.get('/auth/me'); set({ user: data.user, loading: false }); }
     catch { localStorage.removeItem('hms_token'); set({ user: null, loading: false }); }
   },
-  async login(email, password) {
+  async login(identifier, password) {
+    const id = identifier.trim();
     try {
-      const { data } = await api.post('/auth/login', { email, password });
+      const { data } = await api.post('/auth/login', { ...(id.includes('@') ? { email: id } : { phone: id }), password });
       localStorage.setItem('hms_token', data.token); set({ user: data.user });
     } catch (e) { throw apiError(e); }
   },

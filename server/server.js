@@ -33,6 +33,8 @@ async function boot() {
   const sweepFinance = () => fin.sweep().catch((e) => console.error('finance sweep failed:', e.message)); sweepFinance(); setInterval(sweepFinance, 5 * 60 * 1000).unref();
   // Phase 14: banquet hold expiry / follow-ups, laundry overdue, missed patrols, overdue visitors, retention reminders, pickup reminders, agreement expiry, agent credit alerts
   require('./services/phase14').start();
+  // Restaurant daily closing: any day still open at 1 AM IST is closed automatically (manual closing is unchanged)
+  require('./services/restaurant/closing').startAutoClose();
   app.listen(PORT, () => console.log(`Awadh Palace HMS API on http://localhost:${PORT}`));
 }
 boot().catch((e) => { console.error('Failed to start:', e.message); process.exit(1); });

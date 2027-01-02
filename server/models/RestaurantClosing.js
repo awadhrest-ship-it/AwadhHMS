@@ -3,6 +3,7 @@ const { Schema, model } = require('mongoose');
 module.exports = model('RestaurantClosing', new Schema({
   businessDate: { type: String, required: true, unique: true },
   status: { type: String, enum: ['Closed'], default: 'Closed' },
+  auto: { type: Boolean, default: false },   // closed by the system at 1 AM IST, not by a person
   idempotencyKey: { type: String, required: true, unique: true },
   totals: Schema.Types.Mixed,         // snapshot: orders, sales (gross/complimentary/discount/net/tax/total), byType, byMethod, collected, postedToRooms, outstanding, cancelled, voided
   exceptions: Schema.Types.Mixed,     // all exceptions that existed at closing (blockers cannot exist - closing is refused)
